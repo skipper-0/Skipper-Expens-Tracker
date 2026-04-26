@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Expense Tracker Pro</title>
+    <style>
+        :root {
+            --primary: #6366f1;
+            --bg: #f3f4f6;
+            --card: #ffffff;
+            --text: #1f2937;
+            --text-light: #6b7280;
+            --income: #10b981;
+            --expense: #ef4444;
+            --border: #e5e7eb;
+        }
+
+        [data-theme="dark"] {
+            --bg: #0f172a;
+            --card: #1e293b;
+            --text: #f8fafc;
+            --text-light: #94a3b8;
+            --border: #334155;
+        }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; font-family: -apple-system, sans-serif; }
+        
+        body {
+            margin: 0;
+            background-color: var(--bg);
+            color: var(--text);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        header {
+            padding: 15px 20px;
+            background: var(--card);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .logo { font-weight: 800; font-size: 1.2rem; color: var(--primary); }
+        main { flex: 1; overflow-y: auto; padding: 20px; padding-bottom: 100px; }
+        .view-content { display: none; }
+        .view-content.active { display: block; }
+
+        /* Dashboard UI */
+        .balance-card {
+            background: var(--primary);
+            color: white;
+            padding: 25px;
+            border-radius: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 8px 16px rgba(99, 102, 241, 0.2);
+        }
+        .balance-val { font-size: 2.4rem; font-weight: 700; margin: 5px 0; }
+
+        /* Transaction Card */
+        .tx-card {
+            background: var(--card);
+            padding: 15px;
+            border-radius: 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            border: 1px solid var(--border);
+        }
+        .tx-info b { display: block; font-size: 1rem; }
+        .tx-info small { color: var(--text-light); font-size: 0.75rem; }
+        .tx-amt { font-weight: 800; display: flex; align-items: center; gap: 8px; }
+        .del-btn { background: #fee2e2; color: var(--expense); border: none; padding: 6px 10px; border-radius: 8px; cursor: pointer; }
+
+        /* Popups / Modals */
+        #tx-modal, #cat-modal {
+            position: fixed; bottom: -100%; left: 0; width: 100%;
+            background: var(--card); border-radius: 24px 24px 0 0;
+            padding: 25px; z-index: 2000; transition: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 -10px 30px rgba(0,0,0,0.15);
+            max-height: 90vh; overflow-y: auto;
+        }
+        #tx-modal.open, #cat-modal.open { bottom: 0; }
+
+        .overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5); display: none; z-index: 1500;
+        }
+
+        /* Forms */
+        .type-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 15px 0; }
+        .t-btn { padding: 12px; border-radius: 10px; border: 2px solid var(--border); background: none; font-weight: 700; cursor: pointer; color: var(--text-light); }
+        .t-btn.active-inc { border-color: var(--income); color: var(--income); background: rgba(16, 185, 129, 0.1); }
+        .t-btn.active-exp { border-color: var(--expense); color: var(--expense); background: rgba(239, 68, 68, 0.1); }
+
+        .input-box { margin-bottom: 15px; }
+        .input-box label { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--text-light); margin-bottom: 4px; }
+        .edit-link { color: var(--primary); cursor: pointer; font-weight: bold; padding: 0 10px; }
+        input, select { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 1rem; }
+
+        .btn-main { width: 100%; padding: 15px; border-radius: 12px; background: var(--primary); color: white; border: none; font-weight: 700; margin-top: 10px; cursor: pointer; }
+
+        /* Stylish Toggle Switch */
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 46px;
+            height: 24px;
+        }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider {
+            position: absolute; cursor: pointer;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: #ccc; transition: .4s; border-radius: 34px;
+        }
+        .slider:before {
+            position: absolute; content: "";
+            height: 18px; width: 18px; left: 3px; bottom: 3px;
+            background-color: white; transition: .4s; border-radius: 50%;
+        }
+        input:checked + .slider { background-color: var(--primary); }
+        input:checked + .slider:before { transform: translateX(22px); }
+
+        /* Category List in Edit Modal */
+        .cat-list-container {
+            margin-top: 20px; max-height: 200px; overflow-y: auto;
+            border: 1px solid var(--border); border-radius: 10px; padding: 5px;
+        }
+        .cat-list-item {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 10px; border-bottom: 1px solid var(--border);
+        }
+        .cat-list-item:last-child { border-bottom: none; }
+        .remove-cat-btn {
+            background: var(--expense); color: white; border: none;
+            width: 24px; height: 24px; border-radius: 5px; font-weight: bold; cursor: pointer;
+        }
+
+        /* Navigation */
+        .fab { position: fixed; right: 20px; bottom: 80px; width: 60px; height: 60px; background: var(--primary); color: white; border-radius: 30px; border: none; font-size: 32px; box-shadow: 0 4px 15px rgba(99, 102, 241, 0.4); z-index: 100; cursor: pointer; }
+        .nav-bar { position: fixed; bottom: 0; width: 100%; background: var(--card); display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--border); }
+        .nav-item { padding: 18px 0; text-align: center; font-weight: 700; font-size: 0.8rem; color: var(--text-light); cursor: pointer; }
+        .nav-item.active { color: var(--primary); border-top: 3px solid var(--primary); }
+
+        #settings-page { position: fixed; top: 0; right: -100%; width: 100%; height: 100%; background: var(--card); z-index: 3000; transition: 0.3s; padding: 25px; }
+        #settings-page.open { right: 0; }
+    </style>
+</head>
+<body>
+
+    <div class="overlay" id="blur-bg" onclick="closePopups()"></div>
+
+    <header>
+        <div class="logo">SKIPPER: EXPENSE TRACKER</div>
+        <div onclick="openSettings()" style="font-size: 1.5rem; cursor: pointer;">☰</div>
+    </header>
+
+    <main>
+        <div id="dash-view" class="view-content active">
+            <div class="balance-card">
+                <small>Total Balance</small>
+                <div class="balance-val" id="total-bal-display">₹ 0.00</div>
+            </div>
+            <h4 style="margin: 20px 0 10px;">Recent Transactions</h4>
+            <div id="recent-list"></div>
+        </div>
+
+        <div id="hist-view" class="view-content">
+            <h4 style="margin-bottom: 15px;">All Records</h4>
+            <div id="full-history-list"></div>
+        </div>
+    </main>
+
+    <button class="fab" onclick="openAddModal()">+</button>
+
+    <nav class="nav-bar">
+        <div class="nav-item active" onclick="showTab('dash', this)">DASHBOARD</div>
+        <div class="nav-item" onclick="showTab('hist', this)">HISTORY</div>
+    </nav>
+
+    <div id="tx-modal">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px">
+            <h3 style="margin:0">Add Transaction</h3>
+            <b onclick="closePopups()" style="cursor:pointer; font-size:1.5rem">&times;</b>
+        </div>
+        <div class="type-grid">
+            <button class="t-btn active-exp" id="exp-btn" onclick="setType('Expense')">Expense</button>
+            <button class="t-btn" id="inc-btn" onclick="setType('Income')">Income</button>
+        </div>
+        <div class="input-box">
+            <label>Amount</label>
+            <input type="number" id="amt-input" placeholder="0.00" inputmode="decimal">
+        </div>
+        <div class="input-box">
+            <label>Category <span class="edit-link" onclick="openCatModal()">Edit List</span></label>
+            <select id="cat-input"></select>
+        </div>
+        <div class="input-box">
+            <label>Note <small>(Optional)</small></label>
+            <input type="text" id="note-input" placeholder="Notes...">
+        </div>
+        <button class="btn-main" id="sub-btn" onclick="addTx()">Add Expense</button>
+    </div>
+
+    <div id="cat-modal">
+        <div style="display:flex; justify-content:space-between; align-items:center">
+            <h3 style="margin:0">Edit Categories</h3>
+            <b onclick="closeCatModal()" style="cursor:pointer; font-size:1.5rem">&times;</b>
+        </div>
+        <p id="cat-type-label" style="font-size: 0.8rem; color: var(--text-light); margin: 10px 0;"></p>
+        
+        <div class="input-box">
+            <input type="text" id="new-cat-name" placeholder="Type new category name...">
+            <button class="btn-main" onclick="addNewCategory()">+ Add Category</button>
+        </div>
+
+        <div class="cat-list-container" id="manage-cat-list"></div>
+        <button class="btn-main" style="background:var(--text-light); margin-top:15px" onclick="closeCatModal()">Back to Transaction</button>
+    </div>
+
+    <div id="settings-page">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:30px">
+            <h2 style="margin:0">Settings</h2>
+            <b onclick="openSettings()" style="cursor:pointer; font-size:1.5rem">&times;</b>
+        </div>
+        
+        <div class="input-box">
+            <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+                <label style="margin: 0;">Dark Mode</label>
+                <label class="switch">
+                    <input type="checkbox" id="dark-check" onchange="applyTheme()">
+                    <span class="slider"></span>
+                </label>
+            </div>
+        </div>
+
+        <div class="input-box">
+            <label>Currency</label>
+            <select id="cur-sel" onchange="saveSettings()"><option value="₹">₹ INR</option><option value="$">$ USD</option><option value="€">€ EUR</option></select>
+        </div>
+        <div class="input-box">
+            <label>Starting Balance</label>
+            <input type="number" id="start-bal" value="0" oninput="saveSettings()">
+        </div>
+        <button class="btn-main" onclick="openSettings()">Close & Save</button>
+    </div>
+
+    <script>
+        let txData = JSON.parse(localStorage.getItem('txData')) || [];
+        let currentType = 'Expense';
+        let customCats = JSON.parse(localStorage.getItem('customCats')) || {
+            Expense: ["Education", "Food", "Entertainment", "Transport", "Shopping", "Bill", "Other"],
+            Income: ["Investment", "Salary", "Other"]
+        };
+        let appSettings = JSON.parse(localStorage.getItem('appSettings')) || { currency: '₹', startBal: 0, dark: false };
+
+        function showTab(view, el) {
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+            el.classList.add('active');
+            document.querySelectorAll('.view-content').forEach(v => v.classList.remove('active'));
+            document.getElementById(view + '-view').classList.add('active');
+            renderAll();
+        }
+
+        function setType(t) {
+            currentType = t;
+            const eBtn = document.getElementById('exp-btn'), iBtn = document.getElementById('inc-btn'), sBtn = document.getElementById('sub-btn');
+            if(t === 'Expense') {
+                eBtn.className = 't-btn active-exp'; iBtn.className = 't-btn';
+                sBtn.innerText = 'Add Expense'; sBtn.style.background = 'var(--expense)';
+            } else {
+                iBtn.className = 't-btn active-inc'; eBtn.className = 't-btn';
+                sBtn.innerText = 'Add Income'; sBtn.style.background = 'var(--income)';
+            }
+            refreshCatDropdown();
+        }
+
+        function refreshCatDropdown() {
+            const cSel = document.getElementById('cat-input');
+            cSel.innerHTML = customCats[currentType].map(c => `<option value="${c}">${c}</option>`).join('');
+        }
+
+        function openCatModal() {
+            document.getElementById('cat-modal').classList.add('open');
+            renderManageCatList();
+        }
+
+        function closeCatModal() { document.getElementById('cat-modal').classList.remove('open'); }
+
+        function renderManageCatList() {
+            document.getElementById('cat-type-label').innerText = "Managing " + currentType + " list:";
+            const container = document.getElementById('manage-cat-list');
+            container.innerHTML = customCats[currentType].map((cat, index) => `
+                <div class="cat-list-item">
+                    <span>${cat}</span>
+                    <button class="remove-cat-btn" onclick="removeCategory(${index})">-</button>
+                </div>
+            `).join('');
+        }
+
+        function addNewCategory() {
+            const name = document.getElementById('new-cat-name').value.trim();
+            if(!name) return;
+            if(customCats[currentType].includes(name)) return alert("Already exists!");
+            customCats[currentType].push(name);
+            saveCats();
+            document.getElementById('new-cat-name').value = '';
+            renderManageCatList();
+            refreshCatDropdown();
+        }
+
+        function removeCategory(index) {
+            if(customCats[currentType].length <= 1) return alert("Must have at least one category!");
+            customCats[currentType].splice(index, 1);
+            saveCats();
+            renderManageCatList();
+            refreshCatDropdown();
+        }
+
+        function saveCats() { localStorage.setItem('customCats', JSON.stringify(customCats)); }
+
+        function openAddModal() { 
+            document.getElementById('tx-modal').classList.add('open'); 
+            document.getElementById('blur-bg').style.display = 'block'; 
+            setType(currentType); 
+        }
+
+        function openSettings() { document.getElementById('settings-page').classList.toggle('open'); }
+        
+        function closePopups() { 
+            document.getElementById('tx-modal').classList.remove('open'); 
+            document.getElementById('cat-modal').classList.remove('open');
+            document.getElementById('blur-bg').style.display = 'none'; 
+        }
+
+        function applyTheme() {
+            const isDark = document.getElementById('dark-check').checked;
+            document.body.setAttribute('data-theme', isDark ? 'dark' : 'light');
+            appSettings.dark = isDark;
+            localStorage.setItem('appSettings', JSON.stringify(appSettings));
+        }
+
+        function saveSettings() {
+            appSettings.currency = document.getElementById('cur-sel').value;
+            appSettings.startBal = parseFloat(document.getElementById('start-bal').value) || 0;
+            localStorage.setItem('appSettings', JSON.stringify(appSettings));
+            renderAll();
+        }
+
+        function addTx() {
+            const val = parseFloat(document.getElementById('amt-input').value);
+            if(!val) return alert("Enter amount");
+            const now = new Date();
+            txData.unshift({
+                id: Date.now(), type: currentType, amt: val,
+                cat: document.getElementById('cat-input').value,
+                note: document.getElementById('note-input').value,
+                time: now.toLocaleDateString() + " | " + now.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})
+            });
+            localStorage.setItem('txData', JSON.stringify(txData));
+            document.getElementById('amt-input').value = '';
+            document.getElementById('note-input').value = '';
+            closePopups();
+            renderAll();
+        }
+
+        function deleteTx(id) {
+            if(confirm("Delete this transaction?")) {
+                txData = txData.filter(t => t.id !== id);
+                localStorage.setItem('txData', JSON.stringify(txData));
+                renderAll();
+            }
+        }
+
+        function renderAll() {
+            const { currency, startBal } = appSettings;
+            let net = startBal;
+            txData.forEach(t => net += (t.type === 'Income' ? t.amt : -t.amt));
+            document.getElementById('total-bal-display').innerText = `${currency} ${net.toLocaleString(undefined, {minimumFractionDigits: 2})}`;
+
+            const html = txData.map(t => `
+                <div class="tx-card">
+                    <div class="tx-info"><b>${t.cat}</b><small>${t.time} ${t.note ? '• '+t.note : ''}</small></div>
+                    <div class="tx-amt">
+                        <span style="color:${t.type === 'Income' ? 'var(--income)' : 'var(--expense)'}">${t.type === 'Income' ? '+' : '-'}${currency}${t.amt.toFixed(2)}</span>
+                        <button class="del-btn" onclick="deleteTx(${t.id})">⌫</button>
+                    </div>
+                </div>
+            `).join('');
+            document.getElementById('recent-list').innerHTML = html || '<p style="text-align:center;color:gray">No data</p>';
+            document.getElementById('full-history-list').innerHTML = html || '<p style="text-align:center;color:gray">No history</p>';
+        }
+
+        window.onload = () => {
+            document.getElementById('cur-sel').value = appSettings.currency;
+            document.getElementById('start-bal').value = appSettings.startBal;
+            document.getElementById('dark-check').checked = appSettings.dark;
+            applyTheme();
+            refreshCatDropdown();
+            renderAll();
+        };
+    </script>
+</body>
+</html>
